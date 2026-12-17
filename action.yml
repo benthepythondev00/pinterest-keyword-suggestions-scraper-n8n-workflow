@@ -1,0 +1,88 @@
+name: Pinterest Keyword Suggestions Monitor
+description: Run the Pinterest Keyword Suggestions Scraper Apify Actor and save new, moved, updated or removed suggestions plus a plain-text digest.
+author: benthepythondev
+branding:
+  icon: pin
+  color: red
+inputs:
+  apify_token:
+    description: Apify API token with permission to run Actors.
+    required: true
+  seed_keywords:
+    description: Comma-separated Pinterest seed phrases, for example "home decor, wedding ideas". Maximum 20 per run.
+    required: false
+    default: "home decor, wedding ideas"
+  expansion_mode:
+    description: seed_only requests each seed once; alphabet also appends letters to discover long-tail phrases.
+    required: false
+    default: seed_only
+  include_creators:
+    description: Set to true to keep public Pinterest creator suggestions returned beside keyword suggestions.
+    required: false
+    default: "false"
+  max_queries:
+    description: Maximum expanded queries per seed from 1 to 100. Alphabet mode uses up to 27 queries per seed.
+    required: false
+    default: "10"
+  max_suggestions_per_query:
+    description: Maximum unique suggestions requested per query from 1 to 50.
+    required: false
+    default: "12"
+  max_results:
+    description: Maximum unique suggestions requested across the run from 1 to 1000.
+    required: false
+    default: "50"
+  suggestion_type:
+    description: Optional local filter, empty for all rows, query for keyword suggestions or user for creator profile suggestions.
+    required: false
+    default: ""
+  state_file:
+    description: JSON file storing the previous suggestion snapshot so later runs report only changes. Leave empty to report every suggestion as new.
+    required: false
+    default: pinterest-keyword-suggestions-state.json
+  output_path:
+    description: File path for the JSON array of new, moved, updated or removed suggestion rows.
+    required: false
+    default: pinterest-keyword-suggestions.json
+outputs:
+  count:
+    description: Number of new, moved, updated or removed suggestion rows returned.
+    value: ${{ steps.run.outputs.count }}
+  new_count:
+    description: Number of suggestions seen for the first time.
+    value: ${{ steps.run.outputs.new_count }}
+  moved_count:
+    description: Number of suggestions whose rank changed since the previous run.
+    value: ${{ steps.run.outputs.moved_count }}
+  updated_count:
+    description: Number of suggestions whose metadata changed since the previous run.
+    value: ${{ steps.run.outputs.updated_count }}
+  removed_count:
+    description: Number of previously seen suggestions that disappeared from a complete snapshot.
+    value: ${{ steps.run.outputs.removed_count }}
+  digest:
+    description: Plain-text digest of suggestion changes, ready for Slack or email.
+    value: ${{ steps.run.outputs.digest }}
+  output_path:
+    description: Path of the written JSON file.
+    value: ${{ steps.run.outputs.output_path }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        PKS_SEEDS: ${{ inputs.seed_keywords }}
+        PKS_EXPANSION_MODE: ${{ inputs.expansion_mode }}
+        PKS_INCLUDE_CREATORS: ${{ inputs.include_creators }}
+        PKS_MAX_QUERIES: ${{ inputs.max_queries }}
+        PKS_MAX_SUGGESTIONS_PER_QUERY: ${{ inputs.max_suggestions_per_query }}
+        PKS_MAX_RESULTS: ${{ inputs.max_results }}
+        PKS_SUGGESTION_TYPE: ${{ inputs.suggestion_type }}
+        PKS_STATE_FILE: ${{ inputs.state_file }}
+      run: |
+        python3 "${{ github.action_path }}/scripts/run_pinterest_keyword_suggestions.py" \
+          --output "${{ inputs.output_path }}" \
+          --state-file "${{ inputs.state_file }}" \
+          --github-output "$GITHUB_OUTPUT"

@@ -1,0 +1,10 @@
+{
+  "seedKeywords": [
+    "home decor"
+  ],
+  "expansionMode": "seed_only",
+  "includeCreators": false,
+  "maxQueries": 10,
+  "maxSuggestionsPerQuery": 12,
+  "maxResults": 10
+}

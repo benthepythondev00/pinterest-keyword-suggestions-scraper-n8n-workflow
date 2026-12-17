@@ -1,0 +1,31 @@
+# Pinterest Keyword Suggestions Monitor with n8n
+
+> Importable n8n workflow and GitHub Action that run the Pinterest Keyword Suggestions Scraper Apify Actor, compare each seed keyword's autocomplete suggestions with the previous run, and report only new, moved, updated or removed suggestions to Slack and Google Sheets.
+
+## Key facts
+
+- Workflow file: `workflows/pinterest-keyword-suggestions-monitor.json`
+- Actor: https://apify.com/benthepythondev/pinterest-keyword-suggestions-scraper
+- Business: apify, publisher benthepythondev
+- Purpose: monitor public Pinterest autocomplete suggestions for one or more seed keywords in seed-only or alphabet expansion mode, with optional creator profile rows and a `query` or `user` type filter
+- Outputs: seed_keyword, request_query, suggestion, label, suggestion_type, suggestion_id, url, username, full_name, verified, profile_image_url, native_pin_count, query_rank, rank, source_result_index, scraped_at, change_type, changed_fields, previous, first_seen, last_seen
+- Change detection: previous snapshot kept in n8n workflow static data or a JSON state file for the GitHub Action; reports new phrases, rank moves, metadata changes and phrases removed from a complete snapshot (capped runs never report removals)
+- Deliveries: Slack incoming webhook, Google Sheets append, or a JSON file and digest from the GitHub Action
+- Credentials: one Apify API token in a Header Auth credential. No Pinterest login, cookie, database or LLM key.
+- Price: Apify pay-per-event billing on the Actor page. On 17 December 2026 the Store page listed the Actor from $0.16 per 1,000 results, and the active Free plan event prices were $0.00005 per run start and $0.0002 per saved suggestion, about $0.005 for a 25-suggestion run.
+
+## Files
+
+- [README.md](https://github.com/benthepythondev00/pinterest-keyword-suggestions-scraper-n8n-workflow/blob/main/README.md): setup, inputs, outputs, cost and FAQ
+- [pinterest-keyword-suggestions-monitor.json](https://github.com/benthepythondev00/pinterest-keyword-suggestions-scraper-n8n-workflow/blob/main/workflows/pinterest-keyword-suggestions-monitor.json): importable n8n workflow
+- [action.yml](https://github.com/benthepythondev00/pinterest-keyword-suggestions-scraper-n8n-workflow/blob/main/action.yml): composite GitHub Action
+- [run_pinterest_keyword_suggestions.py](https://github.com/benthepythondev00/pinterest-keyword-suggestions-scraper-n8n-workflow/blob/main/scripts/run_pinterest_keyword_suggestions.py): standard-library Python runner with state file
+- [real-run.json](https://github.com/benthepythondev00/pinterest-keyword-suggestions-scraper-n8n-workflow/blob/main/examples/real-run.json): three real rows from the live Actor run on 17 December 2026
+
+## Links
+
+- Pinterest Keyword Suggestions Scraper Actor: https://apify.com/benthepythondev/pinterest-keyword-suggestions-scraper
+- Pinterest Terms of Service: https://policy.pinterest.com/en/terms-of-service
+- Apify Actor runs API: https://docs.apify.com/api/v2/act-runs-post
+- n8n HTTP Request node: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/
+- GitHub Action metadata syntax: https://docs.github.com/en/actions/sharing-automations/creating-actions/metadata-syntax-for-github-actions

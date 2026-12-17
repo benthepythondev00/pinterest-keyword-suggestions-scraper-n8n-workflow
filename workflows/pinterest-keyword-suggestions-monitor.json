@@ -1,0 +1,328 @@
+{
+  "name": "Monitor Pinterest keyword suggestions with Slack and Sheets",
+  "nodes": [
+    {
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -320
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 340,
+        "content": "## Weekly Pinterest keyword suggestions monitor\n\nRuns the [Pinterest Keyword Suggestions Scraper](https://apify.com/benthepythondev/pinterest-keyword-suggestions-scraper) Actor on a schedule, compares every seed keyword's autocomplete suggestions with the previous run, and sends new, moved, updated or removed suggestions to Slack plus Google Sheets rows.\n\n**Who it is for:** Pinterest managers, SEO and content strategists, ecommerce sellers and social media teams that track autocomplete phrases for content calendars and pin copy.\n\n**How it works:** set your seeds and caps below, attach an Apify token, run once to seed the snapshot, then activate the schedule. The snapshot lives in n8n workflow static data, so no database is needed.\n\n**Requirements:** an Apify API token and the Header Auth credential named `Authorization: Bearer YOUR_APIFY_TOKEN`. Replace the Slack webhook and Google Sheet placeholders before activating.\n\nCosts come from Apify pay-per-event pricing on the Actor page. On 17 December 2026 the Store page listed the Actor from $0.16 per 1,000 results; a 25-suggestion run costs about $0.005 on the Free plan. Narrow `seedKeywords`, `maxQueries` and `maxResults` to keep runs small."
+      }
+    },
+    {
+      "name": "Configure monitoring",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -130,
+        -280
+      ],
+      "parameters": {
+        "width": 340,
+        "height": 210,
+        "content": "### 1. Configure monitoring\nEdit **Set monitoring settings**. Put comma-separated seeds in `seedKeywords` such as `home decor, wedding ideas`. Use `expansionMode` `seed_only` or `alphabet`; turn on `includeCreators` to keep public Pinterest creator suggestions too. `suggestionType` filters rows after the Actor returns (`query` or `user` for creator profiles)."
+      }
+    },
+    {
+      "name": "Weekly schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -440,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Set monitoring settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -180,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pks000000001",
+              "name": "seedKeywords",
+              "value": "home decor, wedding ideas",
+              "type": "string"
+            },
+            {
+              "id": "pks000000002",
+              "name": "expansionMode",
+              "value": "seed_only",
+              "type": "string"
+            },
+            {
+              "id": "pks000000003",
+              "name": "includeCreators",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "pks000000004",
+              "name": "maxQueries",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "pks000000005",
+              "name": "maxSuggestionsPerQuery",
+              "value": 12,
+              "type": "number"
+            },
+            {
+              "id": "pks000000006",
+              "name": "maxResults",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "pks000000007",
+              "name": "suggestionType",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "pks000000008",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/WITH/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Authorize Apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        -280
+      ],
+      "parameters": {
+        "width": 340,
+        "height": 180,
+        "content": "### 2. Authorize Apify\nCreate an **HTTP Request** credential of type **Header Auth** with header name `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it on **Run Pinterest Keyword Suggestions Scraper**. Never paste a token into the JSON export."
+      }
+    },
+    {
+      "name": "Run Pinterest Keyword Suggestions Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/benthepythondev~pinterest-keyword-suggestions-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ seedKeywords: String($json.seedKeywords || '').split(',').map((seed) => seed.trim()).filter(Boolean), expansionMode: $json.expansionMode, includeCreators: $json.includeCreators === true, maxQueries: $json.maxQueries, maxSuggestionsPerQuery: $json.maxSuggestionsPerQuery, maxResults: $json.maxResults }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "name": "Detect what changed",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        340,
+        -280
+      ],
+      "parameters": {
+        "width": 370,
+        "height": 200,
+        "content": "### 3. Detect what changed\nThe Code node removes the Actor `no_results` marker, applies the `suggestionType` filter, flattens each suggestion into one row and compares it with the stored snapshot. First run reports every returned suggestion as new; later runs report new phrases, rank moves, changed metadata and removed phrases. Removed rows are only reported when the run returned fewer rows than `maxResults`, so a capped run does not look like a drop. If nothing changed it returns no items, so Slack and Sheets are skipped."
+      }
+    },
+    {
+      "name": "Detect suggestion changes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const settings = $('Set monitoring settings').first().json;\nconst input = $input.all().map((item) => item.json);\nconst rows = [];\nfor (const entry of input) {\n  if (Array.isArray(entry)) {\n    for (const row of entry) rows.push(row);\n  } else if (entry && Array.isArray(entry.items)) {\n    for (const row of entry.items) rows.push(row);\n  } else if (entry && Array.isArray(entry.data)) {\n    for (const row of entry.data) rows.push(row);\n  } else if (entry && typeof entry === 'object') {\n    rows.push(entry);\n  }\n}\nconst clean = (value) => value === null || value === undefined ? '' : String(value).trim();\nconst toInt = (value) => {\n  const n = Number(value);\n  return Number.isFinite(n) ? Math.trunc(n) : 0;\n};\nconst typeFilter = clean(settings.suggestionType);\nconst seeds = String(settings.seedKeywords || '').split(',').map((item) => item.trim()).filter(Boolean);\nconst maxResults = Math.max(1, toInt(settings.maxResults) || 50);\nconst candidates = [];\nconst seenKeys = new Set();\nfor (const raw of rows) {\n  if (!raw || typeof raw !== 'object' || raw.status === 'no_results') continue;\n  const seed = clean(raw.seed_keyword);\n  const suggestion = clean(raw.suggestion || raw.label || raw.username);\n  const type = clean(raw.suggestion_type) || 'query';\n  if (!seed || !suggestion) continue;\n  if (typeFilter && type !== typeFilter) continue;\n  const key = seed + '||' + type + '||' + suggestion;\n  if (seenKeys.has(key)) continue;\n  seenKeys.add(key);\n  candidates.push({\n    seed_keyword: seed,\n    request_query: clean(raw.request_query),\n    suggestion,\n    label: clean(raw.label) || suggestion,\n    suggestion_type: type,\n    suggestion_id: clean(raw.suggestion_id),\n    url: clean(raw.url),\n    username: clean(raw.username),\n    full_name: clean(raw.full_name),\n    verified: raw.verified === true,\n    profile_image_url: clean(raw.profile_image_url),\n    native_pin_count: raw.native_pin_count === null || raw.native_pin_count === undefined || raw.native_pin_count === '' ? null : toInt(raw.native_pin_count),\n    query_rank: toInt(raw.query_rank),\n    rank: toInt(raw.rank),\n    source_result_index: toInt(raw.source_result_index),\n    scraped_at: clean(raw.scraped_at),\n  });\n}\nif (!candidates.length) return [];\nconst staticData = $getWorkflowStaticData('global');\nconst previous = staticData.pinterestKeywordSuggestions && typeof staticData.pinterestKeywordSuggestions === 'object' && !Array.isArray(staticData.pinterestKeywordSuggestions) ? staticData.pinterestKeywordSuggestions : {};\nconst snapshotOf = (row) => ({\n  seed_keyword: clean(row.seed_keyword),\n  request_query: clean(row.request_query),\n  suggestion: clean(row.suggestion),\n  label: clean(row.label) || clean(row.suggestion),\n  suggestion_type: clean(row.suggestion_type) || 'query',\n  suggestion_id: clean(row.suggestion_id),\n  url: clean(row.url),\n  username: clean(row.username),\n  full_name: clean(row.full_name),\n  verified: row.verified === true,\n  profile_image_url: clean(row.profile_image_url),\n  native_pin_count: row.native_pin_count === null || row.native_pin_count === undefined || row.native_pin_count === '' ? null : toInt(row.native_pin_count),\n  query_rank: toInt(row.query_rank),\n  rank: toInt(row.rank),\n  source_result_index: toInt(row.source_result_index),\n  scraped_at: clean(row.scraped_at),\n});\nconst nextState = { ...previous };\nconst changes = [];\nfor (const row of candidates) {\n  const key = row.seed_keyword + '||' + row.suggestion_type + '||' + row.suggestion;\n  const prev = previous[key];\n  if (!prev || typeof prev !== 'object') {\n    changes.push({ ...row, change_type: 'new', changed_fields: [], previous: {}, first_seen: row.scraped_at, last_seen: row.scraped_at });\n    nextState[key] = { ...snapshotOf(row), first_seen: row.scraped_at, last_seen: row.scraped_at };\n    continue;\n  }\n  const before = snapshotOf(prev);\n  const changed = [];\n  for (const field of ['rank', 'query_rank', 'suggestion_id', 'url', 'label', 'username', 'full_name', 'verified', 'profile_image_url', 'native_pin_count']) {\n    if (before[field] !== row[field]) changed.push(field);\n  }\n  if (!changed.length) {\n    nextState[key] = { ...prev, last_seen: row.scraped_at || prev.last_seen || '' };\n    continue;\n  }\n  const previousValues = {};\n  for (const field of changed) previousValues[field] = before[field];\n  const onlyRank = changed.every((field) => field === 'rank' || field === 'query_rank');\n  changes.push({ ...row, change_type: onlyRank ? 'moved' : 'updated', changed_fields: changed, previous: previousValues, first_seen: clean(prev.first_seen) || row.scraped_at, last_seen: row.scraped_at });\n  nextState[key] = { ...snapshotOf(row), first_seen: clean(prev.first_seen) || row.scraped_at, last_seen: row.scraped_at };\n}\nconst monitoredSeeds = seeds.length ? seeds : Array.from(new Set(candidates.map((row) => row.seed_keyword)));\nconst completeSnapshot = candidates.length > 0 && candidates.length < maxResults;\nif (completeSnapshot) {\n  for (const key of Object.keys(previous)) {\n    if (seenKeys.has(key)) continue;\n    const prev = previous[key];\n    if (!prev || typeof prev !== 'object') continue;\n    const snap = snapshotOf(prev);\n    if (!monitoredSeeds.includes(snap.seed_keyword)) continue;\n    if (typeFilter && snap.suggestion_type !== typeFilter) continue;\n    changes.push({ ...snap, change_type: 'removed', changed_fields: [], previous: snap, first_seen: clean(prev.first_seen), last_seen: clean(prev.last_seen) });\n    delete nextState[key];\n  }\n}\nstaticData.pinterestKeywordSuggestions = nextState;\nif (!changes.length) return [];\nchanges.sort((a, b) => a.seed_keyword.toLowerCase().localeCompare(b.seed_keyword.toLowerCase())\n  || a.suggestion_type.localeCompare(b.suggestion_type)\n  || a.rank - b.rank\n  || a.suggestion.toLowerCase().localeCompare(b.suggestion.toLowerCase())\n  || a.change_type.localeCompare(b.change_type));\nconst counts = { new: 0, moved: 0, updated: 0, removed: 0 };\nfor (const change of changes) counts[change.change_type] = (counts[change.change_type] || 0) + 1;\nconst parts = [];\nfor (const label of ['new', 'moved', 'updated', 'removed']) if (counts[label]) parts.push(`${counts[label]} ${label}`);\nconst subject = `Pinterest keyword suggestions update: ${parts.join(', ')}`;\nconst lines = changes.map((change, index) => {\n  let status = change.change_type;\n  const changed = change.changed_fields || [];\n  if (status === 'moved' && changed.length) {\n    status = 'moved: ' + changed.map((field) => `${field} ${change.previous[field]} -> ${change[field]}`).join(', ');\n  } else if (status === 'updated' && changed.length) {\n    status = 'updated: ' + changed.join(', ');\n  }\n  const meta = [\n    `seed ${change.seed_keyword || '?'}`,\n    change.suggestion_type || 'query',\n    `rank ${change.rank || 0}`,\n    `query rank ${change.query_rank || 0}`,\n  ];\n  if (change.username) meta.push(`creator ${change.username}`);\n  const block = [`${index + 1}. ${change.suggestion || '?'} (${status})`, meta.join(' | ')];\n  if (change.change_type === 'updated') {\n    for (const field of changed) {\n      if (field === 'rank' || field === 'query_rank') continue;\n      block.push(`${field}: ${clean(change.previous[field]) || '(empty)'} -> ${clean(change[field]) || '(empty)'}`);\n    }\n  }\n  if (change.url) block.push(change.url);\n  return block.join('\\n');\n});\nconst digest = `${subject}\\n\\n${lines.join('\\n\\n')}\\n\\nPowered by https://apify.com/benthepythondev/pinterest-keyword-suggestions-scraper`;\nreturn [{ json: { count: changes.length, new_count: counts.new, moved_count: counts.moved, updated_count: counts.updated, removed_count: counts.removed, subject, digest, slackWebhookUrl: settings.slackWebhookUrl, changes } }];"
+      }
+    },
+    {
+      "name": "Send Slack digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.subject + '\\n\\n' + $json.digest) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Split suggestion rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "fieldToSplitOut": "changes",
+        "options": {}
+      }
+    },
+    {
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        940,
+        120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Pinterest Keyword Suggestions"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Deliver the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        240
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 140,
+        "content": "### 4. Deliver the digest\nReplace the Slack webhook URL in **Set monitoring settings** and the Google Sheet ID on **Append to Google Sheets**. Both destinations receive the same new, moved, updated or removed suggestions; disable either node if you only need one."
+      }
+    }
+  ],
+  "connections": {
+    "Weekly schedule": {
+      "main": [
+        [
+          {
+            "node": "Set monitoring settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set monitoring settings": {
+      "main": [
+        [
+          {
+            "node": "Run Pinterest Keyword Suggestions Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Pinterest Keyword Suggestions Scraper": {
+      "main": [
+        [
+          {
+            "node": "Detect suggestion changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect suggestion changes": {
+      "main": [
+        [
+          {
+            "node": "Send Slack digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split suggestion rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split suggestion rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "pinterest-keyword-suggestions-monitor-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
